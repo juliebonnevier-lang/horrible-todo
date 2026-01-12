@@ -1,70 +1,51 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { Todo } from "@/lib/types";
+
+// In-memory store (resets on server restart)
+let todos: Todo[] = [];
 
 export async function getTodos() {
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("todos")
-    .select("*")
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    console.log("Error fetching todos:", error);
-    return [];
-  }
-
-  return data;
+  return [...todos].sort(
+    (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
 }
 
-export async function createTodo(formData: any) {
-  const supabase = await createClient();
+export async function createTodo(formData: FormData) {
+  const title = formData.get("title") as string;
+  const description = formData.get("description") as string | null;
 
-  const title = formData.get("title");
-  const description = formData.get("description");
+  const newTodo: Todo = {
+    id: crypto.randomUUID(),
+    title,
+    description: description || null,
+    completed: false,
+    created_at: new Date().toISOString(),
+  };
 
-  const { data, error } = await supabase
-    .from("todos")
-    .insert({ title, description, completed: false })
-    .select()
-    .single();
+  todos.push(newTodo);
 
-  if (error) {
-    console.log("Error creating todo:", error);
-    return { success: false };
-  }
-
-  return { success: true, data };
+  return { success: true, data: newTodo };
 }
 
 export async function toggleTodo(id: string, completed: boolean) {
-  const supabase = await createClient();
+  const todo = todos.find((t) => t.id === id);
 
-  const { error } = await supabase
-    .from("todos")
-    .update({ completed })
-    .eq("id", id);
-
-  if (error) {
-    console.log("Error updating todo:", error);
+  if (!todo) {
     return { success: false };
   }
 
+  todo.completed = completed;
   return { success: true };
 }
 
 export async function deleteTodo(id: string) {
-  const supabase = await createClient();
+  const index = todos.findIndex((t) => t.id === id);
 
-  const { error } = await supabase
-    .from("todos")
-    .delete()
-    .eq("id", id);
-
-  if (error) {
-    console.log("Error deleting todo:", error);
+  if (index === -1) {
     return { success: false };
   }
 
+  todos.splice(index, 1);
   return { success: true };
 }
